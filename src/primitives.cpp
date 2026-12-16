@@ -40,11 +40,7 @@ using nix::Value;
 static void getErrorMessage(EvalState& state, const nix::PosIdx& pos, Value& v, Value* err){
 	try{
 		if(err->isFailed()){
-#ifdef NDEBUG // FIXME Look in 'pins.nix'. We are developing against an older revision, but compiling against a newer one.
 			std::rethrow_exception(err->failed().exRef->ex);
-#else
-			std::rethrow_exception(err->failed().ex);
-#endif
 		}else{
 			state.forceValue(*err, pos);
 		}

@@ -17,8 +17,8 @@ in pkgs.clangStdenv.mkDerivation (finalAttrs: {
 		nix-cmd
 	];
 	doCheck = true;
-	passthru.natives = pkgs.writeTextFile {
+	passthru.${if builtins ? importNative then "natives" else null} = import (pkgs.writeTextFile {
 		name = "gpin-natives.nix";
 		text = "builtins.importNative ${finalAttrs.finalPackage.out}/bin/libgpin-natives.so \"gpin_lib\"";
-	};
+	}).outPath;
 })

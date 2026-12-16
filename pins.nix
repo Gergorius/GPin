@@ -1,16 +1,14 @@
 rec {
 	memory.pkgs = {
 		url = "https://github.com/NixOS/nixpkgs";
-		rev = "d5cc6833999746cffdfe0598f7bc801a57b887a9";
+		rev = "0e38b80e89954d74990f056730ca713b6d95cdd6";
 		shallow = true;
 		update.rev = (builtins.fromJSON (builtins.readFile (builtins.fetchurl { url = "https://api.github.com/repos/NixOS/nixpkgs/commits/nixos-unstable"; }))).sha;
 	};
 
-	# We are stuck developing against an old version because the linker is failing for reasons unknown. The version differences are starting to build up. This will be a pain to maintain.
-
 	memory.pkgs-stable = {
 		url = "https://github.com/NixOS/nixpkgs";
-		rev = "f4f698677b11021a8f84f452e23ae9ef2427bec3";
+		rev = "0e38b80e89954d74990f056730ca713b6d95cdd6";
 		shallow = true;
 #		update.rev = (builtins.fromJSON (builtins.readFile (builtins.fetchurl { url = "https://api.github.com/repos/NixOS/nixpkgs/commits/nixos-26.05"; }))).sha;
 	};
