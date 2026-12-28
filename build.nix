@@ -1,7 +1,7 @@
-{ pkgs ? (import ./pins.nix).pkgs, lib ? pkgs.lib }:
+a@{ pkgs ? (import ./pins.nix).pkgs, lib ? pkgs.lib, ... }:
 let
 	fs = lib.fileset;
-in pkgs.clangStdenv.mkDerivation (finalAttrs: {
+in (a.stdenv or pkgs.clangStdenv).mkDerivation (finalAttrs: {
 	name = "gpin";
 	src = fs.toSource {
 		root = ./.;

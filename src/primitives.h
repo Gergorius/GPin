@@ -45,15 +45,6 @@ inline void toValue(EvalState& state, Value& v, ap<L,R> a){
 	v.mkApp(allocValue(state, a.left), allocValue(state, a.right));
 }
 
-template<typename... Args,typename ArgN>
-decltype(auto) mkAp(Args&&... args,ArgN&& argn){
-	if constexpr(sizeof...(Args) == 0){
-		return std::forward<ArgN>(argn);
-	}else{
-		return mkApObj(mkAp(std::forward<Args>(args)...), std::forward<ArgN>(argn));
-	}
-}
-
 template<typename L,typename R>
 inline ap<L,R> mkAp(L&& l,R&& r){
 	return {std::forward<L>(l),std::forward<R>(r)};

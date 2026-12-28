@@ -1,7 +1,7 @@
 let
 	pins = import ./pins.nix;
 in {
-	pkgs ? pins.pkgs,
+	pkgs ? pins.pkgs-dev,
 }:
 	pkgs.linkFarm "dependencies" {
 		nix = pkgs.nix;
