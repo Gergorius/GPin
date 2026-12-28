@@ -68,7 +68,9 @@ struct EvalStateForUpdate : EvalState{
 	bool doRewrite(RewriteCache& formatCache, std::ostream& out, const SourceInfo& sourceInfo);
 };
 
+extern "C" char _ZTVN4gpin17RecordedExprAttrsE[];
 struct RecordedExprAttrs : nix::ExprAttrs{
+	static constexpr const char* const VTABLE = _ZTVN4gpin17RecordedExprAttrsE;
 	RecordedExprAttrs(nix::ExprAttrs&& t): nix::ExprAttrs(std::move(t)){}
 	virtual void eval(EvalState &state, Env &env, Value &v) override;
 	virtual Value* maybeThunk(EvalState& state, Env& env) override;

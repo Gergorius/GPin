@@ -79,20 +79,24 @@ static void mkLibraryImpl(nix::EvalState& state, Value& v, bool isGPinUpdate){
 	nix::BindingsBuilder builder = state.buildBindings(0x10);
 	nix::SymbolTable& symbols = state.symbols;
 
+	// These functions are really not designed to be used directly. The plan is to eventually make a wrapper library.
+
+#define ATTR(name,value) builder.push_back({symbols.create(name), value})
+
 	// True if this is the "builtins.gpin" defined by gpin-update.
-	builder.push_back({symbols.create("isUpdater"), state.getBool(isGPinUpdate)});
+	ATTR("isUpdater", state.getBool(isGPinUpdate));
 
 	// Evaluates the argument. If it produces an error, returns false. Otherwise returns true. This catches most errors.
-	builder.push_back({symbols.create("tryEval"), &primop<tryEval>});
+	ATTR("tryEval", &primop<tryEval>);
 
 	// Returns the error message produced by the argument as a string. Returns null if the argument is not an error.
-	builder.push_back({symbols.create("getErrorMessage"), &primop<getErrorMessage>});
+	ATTR("getErrorMessage",&primop<getErrorMessage>);
 
-	// Returns the build log for the argument (which must be coercible to a drv path) as a string.
-	builder.push_back({symbols.create("getBuildLog"), &primop<getBuildLog>});
+	// Returns the build log of the argument (which must be coercible to a drv path) as a string. This does NOT build it.
+	ATTR("getBuildLog",&primop<getBuildLog>);
 
-	// Path to the shared library which exported this.
-	builder.alloc("path").mkApp(&primop<getDllPath>, &Value::vNull);
+	// Path to the shared library which exported this. Determined lazily.
+	ATTR("path",allocValue(state,mkApp(&primop<getDllPath>, &Value::vNull)));
 
 	v.mkAttrs(builder);
 }

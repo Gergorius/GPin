@@ -5,7 +5,7 @@ in (a.stdenv or pkgs.clangStdenv).mkDerivation (self: {
 	name = "gpin";
 	src = fs.toSource {
 		root = ./.;
-		fileset = fs.unions [ ./src ./CMakeLists.txt ./tests ];
+		fileset = fs.unions [ ./src ./CMakeLists.txt ./tests ./codegen.cmake ];
 	};
 	nativeBuildInputs = with pkgs; [
 		cmake

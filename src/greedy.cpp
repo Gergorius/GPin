@@ -113,8 +113,8 @@ namespace mod{
 			return val;
 		}
 		template<typename T,size_t... index>
-		void sanitizeHelper(std::index_sequence<index...>,EvalState& state, const T& target, nix::DebugTrace& trace) const {
-			( std::get<index>(*this).sanitize(state, target, trace), ...);
+		void sanitiseHelper(std::index_sequence<index...>,EvalState& state, const T& target, nix::DebugTrace& trace) const {
+			( std::get<index>(*this).sanitise(state, target, trace), ...);
 		}
 		template<typename T,size_t... index>
 		void initHelper(std::index_sequence<index...>,EvalState& state, T& target, Value* data){
@@ -136,8 +136,8 @@ namespace mod{
 		template<typename T>
 		void init(EvalState& state, T& copy, Value* data){ initHelper(std::index_sequence_for<Modifiers...>{}, state, copy, data); }
 		template<typename T>
-		void sanitize(EvalState& state, const T& target, nix::DebugTrace& trace) const {
-			sanitizeHelper(std::index_sequence_for<Modifiers...>{}, state, target, trace);
+		void sanitise(EvalState& state, const T& target, nix::DebugTrace& trace) const {
+			sanitiseHelper(std::index_sequence_for<Modifiers...>{}, state, target, trace);
 		}
 	};
 
@@ -157,8 +157,8 @@ namespace mod{
 			copy = const_cast<SubType*>(ptr);
 		}
 		template<typename T>
-		void sanitize(EvalState& state, const T& target, nix::DebugTrace& trace) const {
-			Modifier::sanitize(state,static_cast<const SubType*>(target), trace);
+		void sanitise(EvalState& state, const T& target, nix::DebugTrace& trace) const {
+			Modifier::sanitise(state,static_cast<const SubType*>(target), trace);
 		}
 	};
 
@@ -177,7 +177,7 @@ namespace mod{
 		T& getCopy(){
 			return *carrier;
 		}
-		void sanitize(EvalState& state, const T* target, nix::DebugTrace& trace) const {
+		void sanitise(EvalState& state, const T* target, nix::DebugTrace& trace) const {
 			if(&trace.expr == (T*)this){
 				nix::DebugTrace copy = nix::DebugTrace(std::move(trace));
 				new (&trace) nix::DebugTrace{
@@ -188,7 +188,7 @@ namespace mod{
 					.isError = copy.isError
 				};
 			}
-			Modifier::sanitize(state, *target, trace);
+			Modifier::sanitise(state, *target, trace);
 		}
 	};
 
@@ -209,7 +209,7 @@ namespace mod{
 				copy = &vexpr;
 			}
 		}
-		void sanitize(EvalState& state, const nix::Expr* target, nix::DebugTrace& trace) const {}
+		void sanitise(EvalState& state, const nix::Expr* target, nix::DebugTrace& trace) const {}
 	};
 
 	template<auto handle,typename Inner = ThunkExpr>
@@ -224,8 +224,8 @@ namespace mod{
 			Inner::init(state, std::invoke(handle, copy), data);
 		}
 		template<typename T>
-		void sanitize(EvalState& state, const T& target, nix::DebugTrace& trace) const {
-			Inner::sanitize(state, std::invoke(handle, target), trace);
+		void sanitise(EvalState& state, const T& target, nix::DebugTrace& trace) const {
+			Inner::sanitise(state, std::invoke(handle, target), trace);
 		}
 	};
 
@@ -247,9 +247,9 @@ namespace mod{
 			}
 		}
 		template<typename T>
-		void sanitize(EvalState& state, const T& target, nix::DebugTrace& trace) const {
+		void sanitise(EvalState& state, const T& target, nix::DebugTrace& trace) const {
 			if(filter(target)){
-				Inner::sanitize(state, target, trace);
+				Inner::sanitise(state, target, trace);
 			}
 		}
 	};
@@ -295,13 +295,13 @@ namespace mod{
 			}
 		}
 		template<typename T>
-		void sanitize(EvalState& state, T target, nix::DebugTrace& trace) const {
+		void sanitise(EvalState& state, T target, nix::DebugTrace& trace) const {
 			if(innerMemory.get() == nullptr){
 				return;
 			}
 			TargetType span = target;
 			for(uint32_t index = 0;index < span.size();index++){
-				innerMemory[index].sanitize(state, span[index], trace);
+				innerMemory[index].sanitise(state, span[index], trace);
 			}
 		}
 	};
@@ -325,8 +325,8 @@ namespace mod{
 			ext = span.size();
 		}
 		template<typename T>
-		void sanitize(EvalState& state, const T& target, nix::DebugTrace& trace) const {
-			return Span<Inner>::sanitize(state, InnerTarget{std::invoke(ptrHandle,target),std::invoke(extentHandle,target)}, trace);
+		void sanitise(EvalState& state, const T& target, nix::DebugTrace& trace) const {
+			return Span<Inner>::sanitise(state, InnerTarget{std::invoke(ptrHandle,target),std::invoke(extentHandle,target)}, trace);
 		}
 	};
 }
@@ -354,7 +354,7 @@ void evalModifiers(nix::EvalState& state, nix::PosIdx pos, nix::Value& v, nix::V
 	}catch(nix::EvalBaseError& e){
 		std::list<nix::DebugTrace>& debugTraces = e.state.debugTraces;
 		for(nix::DebugTrace& dt : e.state.debugTraces){
-			mod.sanitize(state, eref->internal, dt);
+			mod.sanitise(state, eref->internal, dt);
 		}
 		throw;
 	}
@@ -371,7 +371,7 @@ decltype(auto) mkModifiers(EvalState& state, Env& env, const ExprType* val){
 
 	nix::Value* data = TName::setup(state, env, val);
 
-	return allocValue(state, mkAp(&primop<evalModifiers<ExprType,Modifier>>, t, data));
+	return allocValue(state, mkApp(&primop<evalModifiers<ExprType,Modifier>>, t, data));
 };
 
 }

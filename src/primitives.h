@@ -23,13 +23,8 @@ inline void toValue(EvalState& state, Value& v, std::string_view s){ v.mkString(
 inline void toValue(EvalState& state, Value& v, nix::NixFloat f){ v.mkFloat(f); }
 inline void toValue(EvalState& state, Value& v, const nix::SourcePath& p){ v.mkPath(p, state.mem); }
 inline void toValue(EvalState& state, Value& v, nix::Value) = delete;
-
 template<typename T>
-inline Value* allocValue(EvalState& state, T&& v){
-	Value* ptr = state.allocValue();
-	toValue(state, *ptr, std::forward<T>(v));
-	return ptr;
-}
+inline Value* allocValue(EvalState& state, T&& v);
 inline Value* allocValue(EvalState& state, Value* v){ return v; }
 
 namespace{
@@ -45,15 +40,20 @@ inline void toValue(EvalState& state, Value& v, ap<L,R> a){
 	v.mkApp(allocValue(state, a.left), allocValue(state, a.right));
 }
 
-template<typename L,typename R>
-inline ap<L,R> mkAp(L&& l,R&& r){
-	return {std::forward<L>(l),std::forward<R>(r)};
+template<typename T>
+inline Value* allocValue(EvalState& state, T&& v){
+	Value* ptr = state.allocValue();
+	toValue(state, *ptr, std::forward<T>(v));
+	return ptr;
 }
 
 template<typename Arg0,typename Arg1,typename... Args>
-requires(sizeof...(Args) != 0)
-decltype(auto) mkAp(Arg0&& arg0,Arg1&& arg1,Args&&... rest){
-	return mkAp(mkAp(std::forward<Arg0>(arg0), std::forward<Arg1>(arg1)), std::forward<Args>(rest)...);
+constexpr decltype(auto) mkApp(Arg0&& arg0,Arg1&& arg1,Args&&... rest){
+	if constexpr(sizeof...(Args) == 0){
+		return ap<Arg0,Arg1>{std::forward<Arg0>(arg0),std::forward<Arg1>(arg1)};
+	}else{
+		return mkApp(mkApp(std::forward<Arg0>(arg0), std::forward<Arg1>(arg1)), std::forward<Args>(rest)...);
+	}
 }
 
 template<typename T>

@@ -5,30 +5,30 @@ Very simple nix expression updating.
 
 `gpin-update` is a command line tool for rewriting nix files. Each file is updated only according to rules specified within that file in the form of *updater* nix expressions.
 
-More precisely, the updater traverses the expression tree of each target file and within each constant attribute set, for every declared attribute `x`, the value of `x` is replaced with the value of `update.x` provided that both exist.
+You give the command a list of nix files. It traverses the expression tree of each file and within each constant attribute set, for every declared attribute `x`, the value of `x` is replaced with the value of `update.x` provided that both exist. **The files are modified in-place.**
 
 For example, the following expression:
 ```nix
 {
 	baba = 0;
 	keke = 0;
-	update.baba = 1;
+	update.baba = 1 + 1;
 	update.fofo = 2;
 }
 ```
 ...will be rewritten to:
 ```nix
 {
-	baba = 1;
+	baba = 2;
 	keke = 0;
-	update.baba = 1;
+	update.baba = 1 + 1;
 	update.fofo = 2;
 }
 ```
 
 `gpin-update` fully evaluates the replacement expression and converts it back to text. See [demo.nix](./demo.nix) for more examples.
 
-There is support for simultaneously rewriting multiple files. All positional arguments are paths to files to rewrite. If no files are specified, `gpin-update` reads a nix expression from the standard input and outputs the rewritten nix expression to the standard output.
+First every relevant expression is evaluated and then the files are written. Each positional argument is a path to a file to update. If no files are specified, `gpin-update` reads a nix expression from the standard input and outputs the rewritten nix expression to the standard output.
 
 `gpin-update` does its best to preserve the indentation style of the source. It never emits indented strings. (Dear nix developers: Please fix indented strings!)
 

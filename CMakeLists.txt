@@ -7,6 +7,8 @@ pkg_check_modules(nix-cmd REQUIRED IMPORTED_TARGET nix-cmd)
 
 project(GPin)
 
+include(${CMAKE_SOURCE_DIR}/codegen.cmake)
+
 set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_BINDIR}")
 
 if(${CMAKE_BUILD_TYPE} STREQUAL "Debug")
@@ -23,6 +25,7 @@ add_executable(gpin-update)
 target_compile_features(gpin-update PRIVATE cxx_std_26)
 target_compile_features(gpin-natives PRIVATE cxx_std_26)
 
+target_include_directories(gpin-update PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(gpin-update PRIVATE PkgConfig::nix-expr)
 target_link_libraries(gpin-update PRIVATE PkgConfig::nix-cmd)
 target_link_libraries(gpin-natives PRIVATE PkgConfig::nix-expr)

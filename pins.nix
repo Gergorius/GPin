@@ -3,7 +3,7 @@ rec {
 
 	memory = {
 		nixos-unstable = "08188e72276848880a783b2a36619fe3766f3173";
-		nixos-stable = "6aa7b2cef3e53e8098d6f01a7dc8f54b350f4957";
+		nixos-stable = "c0e0185d28c3e3e945c9a937dc59cc1f7ea5c684";
 	};
 
 	update.memory = {

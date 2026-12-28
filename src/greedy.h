@@ -16,6 +16,7 @@ Suppose that instead of the types, we implemented a custom "greedyEval" function
 
 */
 
+#include "lengths.h"
 #include <nix/expr/eval.hh>
 #include <nix/expr/nixexpr.hh>
 #include <nix/expr/symbol-table.hh>
@@ -44,10 +45,15 @@ struct Greedy : T{
 	static_assert(false, "Greedy must be specialised.");
 };
 
+#define GREEDY_VTABLE_(name,namelen) _ZTVN4gpin6GreedyIN3nix ## namelen ## name ## EEE
+#define GREEDY_VTABLE(name,namelen) GREEDY_VTABLE_(name,namelen)
+
 #ifndef MK_GREEDY
 #define MK_RAW_GREEDY(name) \
+extern "C" char GREEDY_VTABLE(name,LENGTH(name)) []; \
 template<> \
 struct Greedy<nix::name> : nix::name{ \
+	static constexpr const char* const VTABLE = GREEDY_VTABLE(name,LENGTH(name)); \
 	Greedy(nix::name&& t); \
 	virtual Value* maybeThunk(EvalState& state, Env& env) override; \
 };
@@ -93,7 +99,7 @@ MK_GREEDY(ExprOpHasAttr, Tuple<
 MK_GREEDY(ExprOpNot, Member<&ExprOpNot::e>);
 MK_GREEDY(ExprConcatStrings, Member<&ExprConcatStrings::es,Span<Member<&std::pair<nix::PosIdx,nix::Expr*>::second>>>)
 
-#define MK_GREEDY_BINOP(name) MK_GREEDY(name,Tuple<Member<&nix::name::e1>, Member<&nix::name::e2>>)
+#define MK_GREEDY_BINOP(name) MK_GREEDY(name,Tuple<Member<&nix::name::e1>,Member<&nix::name::e2>>)
 
 MK_GREEDY_BINOP(ExprOpEq);
 MK_GREEDY_BINOP(ExprOpNEq);
@@ -110,16 +116,25 @@ MK_GREEDY_BINOP(ExprOpUpdate);
 
 // Extremely questionably 'replaces' a nix expression with the greedy variant.
 template<typename T,typename G = Greedy<T>>
-G* obtrudeAsGreedy(T* arg){
-	// Don't do this at home.
-	static_assert(sizeof(T) == sizeof(G));
-	static_assert(alignof(T) == alignof(G));
-	static_assert(std::is_base_of_v<T, G>);
+inline G* obtrudeAsGreedy(T* arg){
+	if constexpr(std::is_same_v<T, G>){
+		return arg; // Convenient no-op.
+	}else{
+		if(typeid(*arg) != typeid(T)){
+			nix::panic("obtrudeAsGreedy: Argument has an unexpected typeid.");
+		}
 
-	T temp(std::move(*arg));
-	arg->~T(); // Recall that the destructor must still be called after moving!
-	G* p = new (arg) G(std::move(temp));
-	return p;
+		// We are overriding the object's vtable pointer. Unsafe.
+
+		static_assert(sizeof(T) == sizeof(G));
+		static_assert(alignof(T) == alignof(G));
+		static_assert(std::is_base_of_v<T, G>);
+		
+		const void** vtable = reinterpret_cast<const void**>(arg);
+		*vtable = G::VTABLE + 2 * sizeof(void*);
+
+		return reinterpret_cast<G*>(arg);
+	}
 }
 
 }
