@@ -3,12 +3,15 @@
 #include "format.h"
 #include "valueutil.h"
 #include <cmath>
+#include <exception>
 #include <format>
 #include <nix/expr/attr-set.hh>
 #include <nix/expr/eval.hh>
 #include <nix/expr/nixexpr.hh>
+#include <nix/expr/print-options.hh>
 #include <nix/expr/symbol-table.hh>
 #include <nix/expr/value.hh>
+#include <nix/util/terminal.hh>
 #include <nix/util/error.hh>
 #include <sstream>
 #include <string>
@@ -603,10 +606,18 @@ static void formatValue(RewriteState& state, const BasicChartValueInfo* path, co
 			state.eval().error<nix::EvalError>("could not resolve primitive operator %1%", value.primOp()->name).debugThrow();
 		}break;
 		
+		case nix::tFailed:{
+			// Normally unreachable.
+			CS(precedence::bottomLevel);
+			try{
+				std::rethrow_exception(value.failed().exRef->ex);
+			}catch(const nix::Error& e){
+				cs << "«error: " << nix::filterANSIEscapes(e.info().msg.str(), true) << "»";
+			}
+		}break;
 		case nix::tThunk:
 		case nix::tUninitialized:
 		case nix::tExternal:
-		case nix::tFailed:
 		case nix::tLambda:
 		case nix::tNumberOfInternalTypes:
 			state.eval().error<nix::EvalError>("cannot serialize value").debugThrow();
@@ -619,13 +630,13 @@ template void formatValue(RewriteState& state, const BasicChartValueInfo* path, 
 template void formatValue(RewriteState& state, const BasicChartValueInfo* path, const FormatEnv* env, ExistingExpressionTarget target, const Value& value, bool skipCSE);
 
 template<typename TargetBindings>
-void generateRewrites(RewriteState& state, TargetBindings& target, const nix::Bindings& bindings, bool writeExisting, bool writeNew){
+void generateRewrites(RewriteState& state, TargetBindings& target, const nix::Bindings& bindings, bool writeExisting, bool writeNew, bool ignoreErrors){
 	nix::ExprAttrs* a = target.attrs();
 	std::vector<std::pair<nix::Symbol,const nix::Value*>> values;
 	values.reserve(bindings.size());
 	for(const auto& pair : bindings){
 		if(a->attrs->contains(pair.name) ? writeExisting : writeNew){
-			deeperForce(state.eval(), *pair.value);
+			deeperForce(state.eval(), *pair.value, ignoreErrors);
 			values.push_back({pair.name, state.cache.internPool.intern(pair.value)});
 		}
 	}
@@ -651,8 +662,8 @@ void generateRewrites(RewriteState& state, TargetBindings& target, const nix::Bi
 	}
 }
 
-template void generateRewrites(RewriteState&,ExistingBindingsTarget&,const nix::Bindings&,bool,bool);
-template void generateRewrites(RewriteState&,IsolatedBindingsTarget&,const nix::Bindings&,bool,bool);
-template void generateRewrites(RewriteState&,IsolatedLetTarget&,const nix::Bindings&,bool,bool);
+template void generateRewrites(RewriteState&,ExistingBindingsTarget&,const nix::Bindings&,bool,bool,bool);
+template void generateRewrites(RewriteState&,IsolatedBindingsTarget&,const nix::Bindings&,bool,bool,bool);
+template void generateRewrites(RewriteState&,IsolatedLetTarget&,const nix::Bindings&,bool,bool,bool);
 
 }

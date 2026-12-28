@@ -275,7 +275,7 @@ static bool rewriteMemberAttrs(RewriteState& state, Target& target){
 			}
 			ext.forceAttrs(*vtemp, updaterAttr->pos, "while evaluating updater");
 			updateBindings = vtemp->attrs();
-			generateRewrites(state, target, *updateBindings, true, false);
+			generateRewrites(state, target, *updateBindings, true, false, ext.ignoreErrors);
 		}
 	}
 

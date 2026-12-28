@@ -44,6 +44,7 @@ struct GPinCommand : virtual nix::RootArgs, virtual nix::StoreCommand, virtual n
 	std::vector<std::string> targetFiles;
 	std::string updaterName = "update";
 	bool helpRequested = false;
+	bool ignoreErrors = false;
 
 	GPinCommand(const std::string& programName);
 
@@ -79,6 +80,15 @@ GPinCommand::GPinCommand(const std::string& programName) : MixCommonArgs(program
 		}},
 	});
 	addFlag({
+		.longName = "unsafe-output-errors",
+		.description = "Output errors while rewriting instead of failing. Note that this produces nix files that cannot be parsed.",
+		.category = nix::miscCategory,
+		.labels = {},
+		.handler = {[&]{
+			ignoreErrors = true;
+		}}
+	});
+	addFlag({
 		.longName = "help",
 		.description = "Show usage information.",
 		.category = nix::miscCategory,
@@ -102,6 +112,7 @@ void GPinCommand::run(ref<nix::Store>){
 
 	EvalStateForUpdate* state = getEvalState().operator->();
 
+	state->ignoreErrors = ignoreErrors;
 	state->updateSymbol = state->symbols.create(updaterName);
 
 	nix::Bindings* autoArgs = getAutoArgs(*state);

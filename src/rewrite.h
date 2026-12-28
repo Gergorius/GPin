@@ -27,6 +27,6 @@ struct RewriteState : FormatState{
 };
 
 template<typename TargetBindings>
-void generateRewrites(RewriteState& state, TargetBindings& target, const nix::Bindings& bindings, bool writeExisting, bool writeNew);
+void generateRewrites(RewriteState& state, TargetBindings& target, const nix::Bindings& bindings, bool writeExisting, bool writeNew, bool ignoreErrors = false);
 
 }

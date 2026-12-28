@@ -3,6 +3,8 @@
 #include "steal.h"
 
 #include <cmath>
+#include <exception>
+#include <functional>
 #include <gc/gc_allocator.h>
 #include <nix/expr/attr-set.hh>
 #include <nix/expr/eval-error.hh>
@@ -32,6 +34,22 @@ EXPORT_PRIVATE_MEMBER(getInternalType,&nix::Value::getInternalType);
 
 // The formatter wants to know about context, therefore we do not consider strings with different context equal.
 #define EQ_CONSIDERS_STRING_CONTEXT
+
+std::ostream& HashableExternalValue::print(std::ostream& str) const{
+	return str << "<abstract external value>";
+}
+std::string HashableExternalValue::showType() const{
+	return "<abstract external value type>";
+}
+std::string HashableExternalValue::typeOf() const{
+	return "external";
+}
+bool HashableExternalValue::operator==(const nix::ExternalValueBase& b) const noexcept{
+	return this == &b;
+}
+uint32_t HashableExternalValue::getHashCode() const noexcept{
+	return std::hash<const void*>{}(this);
+}
 
 using nix::InternalType;
 
@@ -104,7 +122,7 @@ size_t NixValueComparer::hash(const nix::Value* vptr){
 			sum = (sum + std::hash<const void*>{}(vptr->thunk().env)) * 31 + std::hash<const void*>{}(vptr->thunk().expr);
 			break;
 		case nix::tLambda:
-			sum = (sum + std::hash<void*>{}(vptr->lambda().env)) * 31 + std::hash<void*>{}(vptr->lambda().fun);
+			sum = (sum + std::hash<const void*>{}(vptr->lambda().env)) * 31 + std::hash<const void*>{}(vptr->lambda().fun);
 			break;
 		case nix::tString:
 			sum += std::hash<std::string_view>{}(vptr->string_view());
@@ -247,7 +265,13 @@ static bool eqValues(VPtr l,VPtr r,std::conditional_t<doForce, nix::EvalState&, 
 					return le == re;
 				}
 			}
-			case nix::tFailed:
+			case nix::tFailed:{
+				const nix::Value::Failed& lf = l->failed();
+				const nix::Value::Failed& rf = r->failed();
+				GUARD(lf.exRef->ex,rf.exRef->ex);
+				if(lf.recoveryValue != nullptr || rf.recoveryValue != nullptr) break; // Values holding recoverable errors are only considered equal if they are equal by pointer. (Which we have already checked by this point.)
+				return true;
+			}
 			case nix::tUninitialized:
 			case nix::tNumberOfInternalTypes:
 				goto recovery;
@@ -276,18 +300,26 @@ static bool eqValues(VPtr l,VPtr r,std::conditional_t<doForce, nix::EvalState&, 
 bool NixValueComparer::eq(const nix::Value* l,const nix::Value* r){ return eqValues<false,const nix::Value*>(l,r,{}); }
 bool LazyNixValueComparer::eq(nix::Value* l,nix::Value* r) const { return eqValues<true,nix::Value*>(l,r,state); }
 
-void deeperForce(nix::EvalState& state, nix::Value& value){
+void deeperForce(nix::EvalState& state, nix::Value& value, const bool ignoreErrors){
 	nix::Value* v = &value;
 
 	std::unordered_set<nix::Value*> seen;
 
-	[&state,&seen](this const auto & recurse, nix::Value* v){
+	[&state,&seen,ignoreErrors](this const auto & recurse, nix::Value* v){
 		auto _cd = state.addCallDepth(v->determinePos(nix::noPos));
 
 		if(!seen.insert(v).second)
 			return;
 
-		state.forceValue(*v, v->determinePos(nix::noPos));
+		try{
+			state.forceValue(*v, v->determinePos(nix::noPos));
+		}catch(nix::RecoverableEvalError&){
+			throw; // Recoverable is never ignored.
+		}catch(nix::Error&){
+			if(!ignoreErrors){
+				throw;
+			}
+		}
 
 		switch(internalType(*v)){
 			case nix::tAttrs:

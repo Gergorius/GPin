@@ -1,5 +1,9 @@
 
-# Run gpin-update on this to see how it works. For example: gpin-update demo.nix
+# Run gpin-update on this to see how it works.
+# For example: gpin-update demo.nix
+
+# There is also a derivation that outputs an updated version of this file. It relies on the `--unsafe-output-errors` flag to side-step the obvious error resulting from trying to do a `fetchGit` in isolation.
+# Build it with: nix-build build.nix --attr demo --out-link demo-updated.nix
 
 rec {
 	# Example 1: Update to the latest revision
@@ -26,7 +30,7 @@ rec {
 	update.lastUpdated = builtins.currentTime;
 
 	# Example 5: Caching the result of an IFD (Import From Derivation)
-	
+
 	# Useful if the value is known to only change when the pinned source does and is short.
 
 	stringJSONContents = ["" "hi" "white rabbit" "大白兔"];

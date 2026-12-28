@@ -43,7 +43,6 @@ struct SourceInfo{
 struct EvalStateForUpdate : EvalState{
 	using EvalState::EvalState;
 
-
 	nix::Symbol updateSymbol;
 
 	nix::RootValue autoArgument;
@@ -54,6 +53,9 @@ struct EvalStateForUpdate : EvalState{
 	std::unordered_map<RecordedExprAttrs*, std::shared_ptr<nix::Value* const>> valueMap;
 	std::unordered_map<nix::SourcePath, SourceInfo> fileSources;
 	std::list<SourceInfo> customSources;
+
+	bool ignoreErrors = false;
+
 	inline virtual ~EvalStateForUpdate(){} // Ensure this is polymorphic. (EvalState isn't unfortunately!)
 
 	const SourceInfo& loadFile(const nix::SourcePath& path);

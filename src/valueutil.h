@@ -81,8 +81,8 @@ nix::InternalType internalType(const nix::Value& v);
 // Forces the value until it's hash is fixed.
 void forceForHashing(nix::EvalState& state, nix::Value& value);
 
-// Ensures the value tree contains no thunks whatsoever. This is essentially a more aggressive deepForce.
-void deeperForce(nix::EvalState& state, nix::Value& value);
+// Ensures the value tree contains no thunks whatsoever. This is essentially a more aggressive deepForce. Note that recoverable errors are never ignored regardless of the value of `ingoreErrors`.
+void deeperForce(nix::EvalState& state, nix::Value& value, const bool ignoreErrors = false);
 
 // Visit the value. If it exists in the map then increment the corresponding value by one. Otherwise insert with a value of 1 and visit all sub-values. Returns the total number of values visited. If the template paramterer is true, leaf-like values (including thunks) are not submitted to the map.
 template<bool ignoreLeaves = false>
@@ -152,21 +152,11 @@ inline bool visitSubvalues(const nix::Value* value, Visitor visitor, Args&&... a
 
 // Hashable external value. The hashing and equality functions in this header by default consider nix external values equal if their pointers are equal. (Due to their default operator== implementation being a bad joke.) ...unless they also derive from this class, in which case the equality operator and `getHashCode` method are used. Any class deriving from this MUST ensure operator== is reflexive, transitive, symmetric and substitutable and that equality of the hash code respects equality of objects. In all cases. We mean ALL cases.
 struct HashableExternalValue : nix::ExternalValueBase{
-	inline virtual std::ostream& print(std::ostream& str) const override{
-		return str << "<abstract external value>";
-	}
-	inline virtual std::string showType() const override{
-		return "<abstract external value type>";
-	}
-	inline virtual std::string typeOf() const override{
-		return "external";
-	}
-	virtual bool operator==(const nix::ExternalValueBase& b) const noexcept override{
-		return this == &b;
-	}
-	virtual uint32_t getHashCode() const noexcept{
-		return std::hash<const void*>{}(this);
-	}
+	virtual std::ostream& print(std::ostream& str) const override;
+	virtual std::string showType() const override;
+	virtual std::string typeOf() const override;
+	virtual bool operator==(const nix::ExternalValueBase& b) const noexcept override;
+	virtual uint32_t getHashCode() const noexcept;
 };
 
 }

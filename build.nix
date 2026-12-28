@@ -1,7 +1,7 @@
 a@{ pkgs ? (import ./pins.nix).pkgs, lib ? pkgs.lib, ... }:
 let
 	fs = lib.fileset;
-in (a.stdenv or pkgs.clangStdenv).mkDerivation (finalAttrs: {
+in (a.stdenv or pkgs.clangStdenv).mkDerivation (self: {
 	name = "gpin";
 	src = fs.toSource {
 		root = ./.;
@@ -17,8 +17,21 @@ in (a.stdenv or pkgs.clangStdenv).mkDerivation (finalAttrs: {
 		nix-cmd
 	];
 	doCheck = true;
-	passthru.${if builtins ? importNative then "natives" else null} = import (pkgs.writeTextFile {
-		name = "gpin-natives.nix";
-		text = "builtins.importNative ${finalAttrs.finalPackage.out}/bin/libgpin-natives.so \"gpin_lib\"";
-	}).outPath;
+	passthru = {
+
+		${if builtins ? importNative then "natives" else null} = import (pkgs.writeTextFile {
+			name = "gpin-natives.nix";
+			text = "builtins.importNative ${self.finalPackage.out}/bin/libgpin-natives.so \"gpin_lib\"";
+		}).outPath;
+
+		demo = self.finalPackage.stdenv.mkDerivation {
+			name = "gpin-update-demo.nix";
+			nativeBuildInputs = [ self.finalPackage ];
+			src = fs.toSource {
+				root = ./.;
+				fileset = ./demo.nix;
+			};
+			buildCommand = "export NIX_STATE_DIR=$NIX_BUILD_TOP/nix-state; export NIX_LOG_DIR=$NIX_BUILD_TOP/nix-log; cp $src/demo.nix $out; gpin-update $out --unsafe-output-errors";
+		};
+	};
 })

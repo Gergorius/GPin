@@ -3,9 +3,9 @@
 
 Very simple nix expression updating.
 
-`gpin-update` is a command line tool for rewriting nix files. Each file is updated only according to rules specified within that file in the form of "updater" nix expressions.
+`gpin-update` is a command line tool for rewriting nix files. Each file is updated only according to rules specified within that file in the form of *updater* nix expressions.
 
-More precisely, the updater traverses the expression tree of each file and within each constant attribute set, for every declared attribute `x`, the value of `x` is replaced with the value of `update.x` provided that both exist.
+More precisely, the updater traverses the expression tree of each target file and within each constant attribute set, for every declared attribute `x`, the value of `x` is replaced with the value of `update.x` provided that both exist.
 
 For example, the following expression:
 ```nix
@@ -13,6 +13,7 @@ For example, the following expression:
 	baba = 0;
 	keke = 0;
 	update.baba = 1;
+	update.fofo = 2;
 }
 ```
 ...will be rewritten to:
@@ -21,6 +22,7 @@ For example, the following expression:
 	baba = 1;
 	keke = 0;
 	update.baba = 1;
+	update.fofo = 2;
 }
 ```
 
