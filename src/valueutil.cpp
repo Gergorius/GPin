@@ -269,7 +269,7 @@ static bool eqValues(VPtr l,VPtr r,std::conditional_t<doForce, nix::EvalState&, 
 				const nix::Value::Failed& lf = l->failed();
 				const nix::Value::Failed& rf = r->failed();
 				GUARD(lf.exRef->ex,rf.exRef->ex);
-				if(lf.recoveryValue != nullptr || rf.recoveryValue != nullptr) break; // Values holding recoverable errors are only considered equal if they are equal by pointer. (Which we have already checked by this point.)
+				if(lf.recoveryValue != nullptr || rf.recoveryValue != nullptr) goto recovery; // Values holding recoverable errors are only considered equal if they are equal by pointer. (Which we have already checked by this point.)
 				return true;
 			}
 			case nix::tUninitialized:

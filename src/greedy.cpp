@@ -1,7 +1,9 @@
 
+#include <array>
 #include <boost/callable_traits/args.hpp>
 #include <boost/callable_traits/return_type.hpp>
 #include <boost/type_traits/function_traits.hpp>
+#include <cstddef>
 #include <memory>
 #include <nix/expr/eval-error.hh>
 #include <nix/expr/eval.hh>
@@ -26,6 +28,9 @@
 #include "exprutil.h"
 
 namespace gpin{
+
+using std::span;
+using std::array;
 
 using nix::Value;
 using nix::ValueVector;
@@ -90,51 +95,38 @@ namespace mod{
 
 	template<typename... Modifiers>
 	struct Tuple : private std::tuple<Modifiers...>{
+		static constexpr size_t extent = (Modifiers::extent + ...);
 		using TargetType = std::common_type<typename Modifiers::TargetType...>;
 	private:
-		static nix::Value* nullHelper(nix::Value* vp,bool& seenNonNull){
-			if(vp == nullptr){
-				return &nix::Value::vNull;
-			}else{
-				seenNonNull = true;
-				return vp;
+		static consteval size_t cumulative(size_t index){
+			constexpr std::array<size_t,extent> subExtents = {Modifiers::extent...};
+			size_t sum = 0;
+			for(size_t i = 0;i < index;i++){
+				sum += subExtents[i];
 			}
+			return sum;
 		}
 		template<typename T,size_t... index>
-		static Value* setupHelper(std::index_sequence<index...>, EvalState& state, nix::Env& env, const T& target){
-			nix::ListBuilder lb = state.buildList(sizeof...(Modifiers));
-			bool seenNonNull = false;
-			( (lb[index] = nullHelper(Modifiers::setup(state, env, target), seenNonNull)), ... );
-			if(!seenNonNull){
-				return nullptr; // None of the modifiers modify anything.
-			}
-			Value* val = state.allocValue();
-			val->mkList(lb);
-			return val;
+		static void setupHelper(std::index_sequence<index...>, EvalState& state, nix::Env& env, const T& target, span<Value*,extent> out){
+			( Modifiers::setup(state, env, target, out.template subspan<cumulative(index),Modifiers::extent>()), ... );
+		}
+		template<typename T,size_t... index>
+		void initHelper(std::index_sequence<index...>,EvalState& state, T& target, span<Value* const,extent> data){
+			( std::get<index>(*this).init(state, target, data.template subspan<cumulative(index),Modifiers::extent>()), ... );
 		}
 		template<typename T,size_t... index>
 		void sanitiseHelper(std::index_sequence<index...>,EvalState& state, const T& target, nix::DebugTrace& trace) const {
 			( std::get<index>(*this).sanitise(state, target, trace), ...);
 		}
-		template<typename T,size_t... index>
-		void initHelper(std::index_sequence<index...>,EvalState& state, T& target, Value* data){
-			state.forceValue(*data, nix::noPos);
-			if(data->type() != nix::nNull){
-				state.forceList(*data, nix::noPos, "inside greedy modifier evaluator");
-				nix::ListView list = data->listView();
-				if(list.size() != sizeof...(Modifiers)){
-					state.error<nix::EvalError>("expected a list of length %1% but got %2%", sizeof...(Modifiers), list.size()).debugThrow();
-				}
-				( std::get<index>(*this).init(state, target, list[index]), ...);
-			}
-		}
 	public:
 		template<typename T>
-		static Value* setup(EvalState& state, nix::Env& env, const T& target){
-			return setupHelper(std::index_sequence_for<Modifiers...>{}, state, env, target);
+		static void setup(EvalState& state, nix::Env& env, const T& target, span<Value*,extent> out){
+			return setupHelper(std::index_sequence_for<Modifiers...>{}, state, env, target, out);
 		}
 		template<typename T>
-		void init(EvalState& state, T& copy, Value* data){ initHelper(std::index_sequence_for<Modifiers...>{}, state, copy, data); }
+		void init(EvalState& state, T& copy, span<Value* const,extent> data){
+			initHelper(std::index_sequence_for<Modifiers...>{}, state, copy, data);
+		}
 		template<typename T>
 		void sanitise(EvalState& state, const T& target, nix::DebugTrace& trace) const {
 			sanitiseHelper(std::index_sequence_for<Modifiers...>{}, state, target, trace);
@@ -143,15 +135,16 @@ namespace mod{
 
 	template<typename Modifier>
 	struct CastPointer : private Modifier{
+		using Modifier::extent;
 	private:
 		using SubType = std::remove_const_t<std::remove_pointer_t<typename Modifier::TargetType>>;
 	public:
 		template<typename T>
-		static Value* setup(EvalState& state, nix::Env& env, const T& target){
-			return Modifier::setup(state, env, static_cast<const SubType*>(target));
+		static void setup(EvalState& state, nix::Env& env, const T& target, span<Value*,extent> out){
+			Modifier::setup(state, env, static_cast<const SubType*>(target), out);
 		}
 		template<typename T>
-		void init(EvalState& state, T& copy, Value* data){
+		void init(EvalState& state, T& copy, span<Value* const,extent> data){
 			const SubType* ptr = static_cast<SubType*>(copy);
 			Modifier::init(state, ptr, data);
 			copy = const_cast<SubType*>(ptr);
@@ -164,12 +157,13 @@ namespace mod{
 
 	template<typename T,typename Modifier>
 	struct CopyExpr : private Modifier{
+		using Modifier::extent;
 		std::optional<T> carrier;
 		using TargetType = const T*;
-		static Value* setup(EvalState& state, nix::Env& env, const T* target){
-			return Modifier::setup(state, env, *target);
+		static void setup(EvalState& state, nix::Env& env, const T* target, span<Value*, extent> out){
+			Modifier::setup(state, env, *target, out);
 		}
-		void init(EvalState& state, const T*& copy, Value* data){
+		void init(EvalState& state, const T*& copy, span<Value* const,extent> data){
 			carrier.emplace(*copy);
 			copy = &*carrier;
 			Modifier::init(state, *carrier, data);
@@ -193,18 +187,19 @@ namespace mod{
 	};
 
 	struct ThunkExpr{
+		static constexpr size_t extent = 1;
 		ExprValue vexpr;
 		using TargetType = nix::Expr*;
-		static Value* setup(EvalState& state, nix::Env& env, nix::Expr* target){
+		static void setup(EvalState& state, nix::Env& env, nix::Expr* target, span<Value*,1> out){
 			if(target == nullptr){
-				return nullptr;
+				out[0] = nullptr;
 			}else{
-				return target->maybeThunk(state, env);
+				out[0] = target->maybeThunk(state, env);
 			}
 		}
-		void init(EvalState& state, nix::Expr*& copy, Value* data){
+		void init(EvalState& state, nix::Expr*& copy, span<Value* const,1> data){
 			vexpr.internal = copy;
-			vexpr.value = data;
+			vexpr.value = data[0];
 			if(copy != nullptr){
 				copy = &vexpr;
 			}
@@ -214,13 +209,14 @@ namespace mod{
 
 	template<auto handle,typename Inner = ThunkExpr>
 	struct Member : private Inner{
+		using Inner::extent;
 		using TargetType = std::remove_cvref_t<std::tuple_element_t<0, boost::callable_traits::args_t<decltype(handle)>>>;
-		template<typename T>
-		static Value* setup(EvalState& state, nix::Env& env, const T& target){
-			return Inner::setup(state, env, std::invoke(handle,target));
+		template<typename T,size_t extent>
+		static void setup(EvalState& state, nix::Env& env, const T& target, span<Value*,extent> out){
+			Inner::setup(state, env, std::invoke(handle,target), out);
 		}
-		template<typename T>
-		void init(EvalState& state, T& copy, Value* data){
+		template<typename T,size_t extent>
+		void init(EvalState& state, T& copy, span<Value* const,extent> data){
 			Inner::init(state, std::invoke(handle, copy), data);
 		}
 		template<typename T>
@@ -231,17 +227,16 @@ namespace mod{
 
 	template<auto filter, typename Inner>
 	struct Filter : private Inner{
+		using Inner::extent;
 		using TargetType = Inner::TargetType;
 		template<typename T>
-		static Value* setup(EvalState& state, nix::Env& env, const T& target){
+		static void setup(EvalState& state, nix::Env& env, const T& target, span<Value*,extent> out){
 			if(filter(target)){
-				return Inner::setup(state, env, target);
-			}else{
-				return nullptr;
+				Inner::setup(state, env, target, out);
 			}
 		}
 		template<typename T>
-		void init(EvalState& state, T& copy, Value* data){
+		void init(EvalState& state, T& copy, span<Value* const,extent> data){
 			if(filter(copy)){
 				Inner::init(state, copy, data);
 			}
@@ -256,42 +251,51 @@ namespace mod{
 
 	template<typename Inner>
 	struct Span{
+		static constexpr size_t extent = 1;
+		static constexpr size_t depth = Inner::extent;
 	private:
 		using InnerTarget = Inner::TargetType;
 	public:
-		using TargetType = std::span<InnerTarget>;
+		using TargetType = span<InnerTarget>;
 		std::unique_ptr<Inner[]> innerMemory;
 		std::unique_ptr<InnerTarget[]> replacementStorage;
-		static Value* setup(EvalState& state, nix::Env& env, TargetType target){
-			nix::ListBuilder lb = state.buildList(target.size());
-			bool seenNonNull = false;
+		static void setup(EvalState& state, nix::Env& env, TargetType target, span<Value*,1> out){
+			nix::ListBuilder lb = state.buildList(target.size() * depth);
+			span<Value*> lspan = span<Value*>(lb.elems,target.size() * depth);
 			for(size_t i = 0;i < target.size();i++){
-				nix::Value* vptr = Inner::setup(state, env, target[i]);
-				seenNonNull = seenNonNull || vptr != nullptr;
-				lb.elems[i] = vptr == nullptr ? &nix::Value::vNull : vptr;
+				Inner::setup(state, env, target[i], lspan.subspan(i * depth).first<depth>());
 			}
-			if(!seenNonNull){
-				[[likely]];
-				return nullptr; // The inner modifiers will not modify anything. In turn we have no reason to allocate a new span of memory.
+			bool seenNonNull = false;
+			for(size_t i = 0;i < target.size() * depth;i++){
+				if(lb.elems[i] == nullptr){
+					lb.elems[i] = &Value::vNull;
+				}else{
+					seenNonNull = true;
+				}
 			}
-			Value* val = state.allocValue();
-			val->mkList(lb);
-			return val;
+			if(seenNonNull){
+				[[unlikely]];
+				out[0] = state.allocValue();
+				out[0]->mkList(lb);
+			}
 		}
 	public:
-		void init(EvalState& state, TargetType& copy, Value* data){
+		void init(EvalState& state, TargetType& copy, span<Value* const,1> dataspan){
+			Value* data = dataspan[0];
 			state.forceValue(*data, nix::noPos);
 			if(data->type() != nix::nNull){
 				[[unlikely]];
 				state.forceList(*data, nix::noPos, "inside greedy modifier evaluator");
 				nix::ListView list = data->listView();
-				innerMemory.reset(new Inner[list.size()]);
+				span<Value* const> lspan = list.span();
+				size_t itemCount = list.size() / Inner::extent;
+				innerMemory.reset(new Inner[itemCount]);
 				replacementStorage.reset(std::allocator<InnerTarget>{}.allocate(list.size()));
-				for(size_t index = 0;index < list.size();index++){
-					new (replacementStorage.get() + index) InnerTarget(copy[index]);
-					innerMemory[index].init(state, replacementStorage[index], list[index]);
+				for(size_t i = 0;i < itemCount;i++){
+					new (replacementStorage.get() + i) InnerTarget(copy[i]);
+					innerMemory[i].init(state, replacementStorage[i], lspan.subspan(i * depth).first<depth>());
 				}
-				copy = {replacementStorage.get(), list.size()};
+				copy = {replacementStorage.get(), itemCount};
 			}
 		}
 		template<typename T>
@@ -309,14 +313,15 @@ namespace mod{
 
 	template<auto ptrHandle,auto extentHandle,typename Inner>
 	struct ProxiedSpan : private Span<Inner>{
+		using Span<Inner>::extent;
 		using InnerTarget = Span<Inner>::TargetType;
 		using TargetType = std::remove_cvref_t<std::tuple_element_t<0, boost::callable_traits::args_t<decltype(ptrHandle)>>>;
 		template<typename T>
-		static Value* setup(EvalState& state, nix::Env& env, const T& target){
-			return Span<Inner>::setup(state, env, InnerTarget{std::invoke(ptrHandle,target),std::invoke(extentHandle,target)});
+		static void setup(EvalState& state, nix::Env& env, const T& target, span<Value*,1> out){
+			Span<Inner>::setup(state, env, InnerTarget{std::invoke(ptrHandle,target),std::invoke(extentHandle,target)}, out);
 		}
 		template<typename T>
-		void init(EvalState& state, T& copy, Value* data){
+		void init(EvalState& state, T& copy, span<Value* const,1> data){
 			auto& ptr = std::invoke(ptrHandle, copy);
 			auto& ext = std::invoke(extentHandle, copy);
 			InnerTarget span = {ptr, ext};
@@ -331,47 +336,50 @@ namespace mod{
 	};
 }
 
+// In nix, primitive operator calls mess with blackhole detection which can result in stack overflows. So instead of replacing nix expressions with primitive operator calls we use a custom nix expression.
+
 template<typename ExprType,typename Modifier>
-void evalModifiers(nix::EvalState& state, nix::PosIdx pos, nix::Value& v, nix::Value* expRef, nix::Value* data){
-
-	// EvalState sees us as an app but really, we are a stand-in for a thunk. Therefore it is our job to check for black holes.
-
-	if(v.isBlackhole()){
-		nix::ExprBlackHole::throwInfiniteRecursionError(state, v);
-	}
-	v.mkBlackhole();
-
-	ExpressionReference<ExprType>* eref = fromValue(state, expRef, pos, "in argument to evalSimulationThunk");
-
-	const ExprType* tty = eref->internal;
-
-	mod::CopyExpr<ExprType,Modifier> mod;
-
-	mod.init(state, tty, data);
-
-	try{
-		mod.getCopy().eval(state, *eref->env, v);
-	}catch(nix::EvalBaseError& e){
-		std::list<nix::DebugTrace>& debugTraces = e.state.debugTraces;
-		for(nix::DebugTrace& dt : e.state.debugTraces){
-			mod.sanitise(state, eref->internal, dt);
+struct DeepThunk : nix::Expr{
+	const ExprType* internal;
+	DeepThunk(const ExprType* in): internal(in){}
+	virtual void show(const SymbolTable & symbols, std::ostream & str) const override{ internal->show(symbols,str); }
+	virtual nix::PosIdx getPos() const override{ return internal->getPos(); }
+	virtual void eval(EvalState& state, Env& env, Value& v) override{
+		mod::CopyExpr<ExprType, Modifier> mod;
+		mod.init(state, internal, span<Value* const,Modifier::extent>(env.values,Modifier::extent));
+		try{
+			mod.getCopy().eval(state, *env.up, v);
+		}catch(nix::EvalBaseError& e){
+			std::list<nix::DebugTrace>& debugTraces = e.state.debugTraces;
+			for(nix::DebugTrace& dt : e.state.debugTraces){
+				mod.sanitise(state, internal, dt);
+			}
+			throw;
 		}
-		throw;
 	}
-}
+	virtual Value* maybeThunk(EvalState& state, Env& env) override{
+		Value* v = state.allocValue();
+		v->mkThunk(&env, this);
+		return v;
+	}
+};
 
 template<typename ExprType,typename Modifier>
-decltype(auto) mkModifiers(EvalState& state, Env& env, const ExprType* val){
+Value* mkModifiers(EvalState& state, Env& env, const ExprType* val){
+	using DName = DeepThunk<ExprType, Modifier>;
 	using TName = mod::CopyExpr<ExprType,Modifier>;
-	using RName = ExpressionReference<ExprType>;
 
-	RName* t = new (gc_allocator<RName>().allocate(1)) RName();
-	t->env = &env;
-	t->internal = val;
+	nix::Env& newEnv = state.mem.allocEnv(Modifier::extent);
+	newEnv.up = &env;
+	TName::setup(state, env, val, span<Value*,Modifier::extent>(newEnv.values,Modifier::extent));
+	for(size_t i = 0;i < Modifier::extent;i++){
+		if(newEnv.values[i] == nullptr){
+			newEnv.values[i] = &Value::vNull;
+		}
+	}
 
-	nix::Value* data = TName::setup(state, env, val);
-
-	return allocValue(state, mkApp(&primop<evalModifiers<ExprType,Modifier>>, t, data));
+	DName* t = new (gc_allocator<DName>().allocate(1)) DName(val);
+	return t->maybeThunk(state, newEnv);
 };
 
 }
@@ -435,7 +443,7 @@ Value* maybeThunkOnBody(EvalState& state, Env& env, E& expr){
 	Value dummy;
 	copy.eval(state, env, dummy);
 	if(dummy.isThunk()){
-		const nix::Value::ClosureThunk& thunk = dummy.thunk();
+		const Value::ClosureThunk& thunk = dummy.thunk();
 		return thunk.expr->maybeThunk(state, *thunk.env);
 	}else{
 		nix::panic("a thunk was expected");

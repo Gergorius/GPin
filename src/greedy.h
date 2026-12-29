@@ -12,7 +12,7 @@ Several notes:
 
 Why custom expression types instead of a custom eval function?
 
-Suppose that instead of the types, we implemented a custom "greedyEval" function that takes an expression as an argument and builds our custom thunks. There are several complications to implementing such a function for some expression types. For example, ExprLet is considered change-prone enough that we would need to replace all it's subexpressions with temporary ones. (Including the subexpressions of the member attrs.) We cannot lose control of evaluation (by calling a nix-defined maybeThunk or eval) because not all maybeThunks return thunks and it is possible that two maybeThunks for two separate expressions return the exact same value meaning we might accidentally crawl the same thunk twice or crawl a thunk that is out of scope.
+Suppose that instead of the types, we implemented a custom "greedyEval" function that takes a nix value (holding a thunk) as an argument and builds our custom thunks. There are several complications to implementing such a function for some expression types. For example, ExprLet is considered change-prone enough that we would need to replace all it's subexpressions with temporary ones. (Including the subexpressions of the member attrs.) We cannot lose control of evaluation (by calling a nix-defined maybeThunk or eval) because not all maybeThunks return thunks and it is possible that two maybeThunks for two separate expressions return the exact same value meaning we might accidentally crawl the same thunk twice or crawl a thunk that is out of scope.
 
 */
 
@@ -35,10 +35,6 @@ using nix::ExprSelect;
 using nix::ExprCall;
 using nix::ExprLet;
 using nix::ExprWith;
-
-struct EvalStateWithGreedy;
-
-using todo_call = void (EvalStateWithGreedy&);
 
 template<typename T>
 struct Greedy : T{
@@ -75,7 +71,7 @@ MK_EVAL_GREEDY(ExprPos);    // Lacks a maybeThunk implementation.
 MK_RAW_GREEDY(ExprCall); // Converted to a series of app thunks.
 MK_RAW_GREEDY(ExprAssert); // Uses our special thunk sauce but has a special case for equality.
 
-// These expressions are copied with the body being replaced with a pseudo-expression that calls the maybeThunk of the actual body. The copy is then evaluatd.
+// These expressions are copied with the body being replaced with a pseudo-expression that calls the maybeThunk of the actual body. The copy is then evaluated.
 
 MK_RAW_GREEDY(ExprLet);
 MK_RAW_GREEDY(ExprWith);

@@ -19,10 +19,10 @@ in (a.stdenv or pkgs.clangStdenv).mkDerivation (self: {
 	doCheck = true;
 	passthru = {
 
-		${if builtins ? importNative then "natives" else null} = import (pkgs.writeTextFile {
+		natives = if builtins ? importNative then import (pkgs.writeTextFile {
 			name = "gpin-natives.nix";
 			text = "builtins.importNative ${self.finalPackage.out}/bin/libgpin-natives.so \"gpin_lib\"";
-		}).outPath;
+		}).outPath else abort "gpin natives requires the --allow-unsafe-native-code-during-evaluation flag.";
 
 		demo = self.finalPackage.stdenv.mkDerivation {
 			name = "gpin-update-demo.nix";
