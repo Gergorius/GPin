@@ -27,11 +27,127 @@
 #pragma GCC diagnostic error "-Wswitch"
 #pragma GCC diagnostic error "-Wimplicit-fallthrough"
 
-// TODO
-// Handle unreferencable symbols in cycles
-// Handle lists and primitive operator applications in cycles
-
 namespace gpin{
+
+bool CompareRanges::operator()(const RewriteRange& l, const RewriteRange& r) const{
+	if(l.end <= r.begin){
+		return l.begin < r.end;
+	}
+	if(r.end <= l.begin){
+		return l.end < r.begin;
+	}
+#ifndef NDEBUG
+	std::ostringstream lout,rout;
+	l.pos.print(lout, false);
+	r.pos.print(rout, false);
+	throw nix::Error("Overlapping rewrites: [%5%](%1% %2%) [%6%](%3% %4%)",l.begin,l.end,r.begin,r.end,lout.str(),rout.str());
+#else
+	throw nix::Error("Overlapping rewrites: (%1% %2%) (%3% %4%)",l.begin,l.end,r.begin,r.end);
+#endif
+}
+
+std::ostream& operator<<(std::ostream& out,RewriteLink* lnk){
+	while(lnk != nullptr){
+		out << lnk->view();
+		lnk = lnk->next.get();
+	}
+	return out;
+}
+
+Cursor::Cursor(std::unique_ptr<RewriteLink>& t){
+	t.reset(targetLink = new RewriteLink());
+}
+
+Cursor::Cursor(): targetLink(nullptr){}
+Cursor::Cursor(Cursor&& that){
+	targetLink = that.targetLink;
+	indentInfo = that.indentInfo;
+	that.targetLink = nullptr;
+}
+Cursor& Cursor::operator=(Cursor&& that){
+	targetLink = that.targetLink;
+	indentInfo = that.indentInfo;
+	that.targetLink = nullptr;
+	return *this;
+}
+RewriteLink& Cursor::push(){
+	RewriteLink* nl = new RewriteLink();
+	nl->next = std::move(targetLink->next);
+	targetLink->next.reset(nl);
+	targetLink = nl;
+	return *nl;
+}
+bool Cursor::lookbehind(std::string_view content) const{
+	return targetLink->view().ends_with(content);
+}
+bool Cursor::lookahead(std::string_view content) const{
+	const RewriteLink* st = targetLink->next.get();
+	while(content.length() != 0){
+		if(st == nullptr){
+			return false;
+		}
+		std::string_view stv = st->view();
+		if(content.size() <= stv.size()){
+			return stv.starts_with(content);
+		}else if(!stv.starts_with(content)){
+			return false;
+		}
+		content = content.substr(stv.size());
+		st = st->next.get();
+	}
+	return true;
+}
+Cursor Cursor::split(){
+	Cursor temp;
+	temp.targetLink = targetLink;
+	temp.indentInfo = indentInfo;
+	push();
+	return temp;
+}
+Cursor& Cursor::operator<<(string str){
+	if(str.empty()){ return *this; }
+	if(targetLink->view().empty()){
+		targetLink->data = std::move(str);
+		return *this;
+	}
+	if(std::holds_alternative<string>(targetLink->data)){
+		std::string& s = std::get<string>(targetLink->data);
+		if(s.size() + str.size() <= s.capacity()){
+			s += std::move(str);
+			return *this;
+		}
+	}
+	push().data = std::move(str);
+	return *this;
+}
+Cursor& Cursor::operator<<(string_view view){
+	if(view.empty()){ return *this; }
+	if(targetLink->view().empty()){
+		targetLink->data = view;
+		return *this;
+	}
+	if(view.size() < 0x10 && std::holds_alternative<string>(targetLink->data)){
+		std::string& s = std::get<string>(targetLink->data);
+		if(s.size() + view.size() <= s.capacity()){
+			s += view;
+			return *this;
+		}
+	}
+	push().data = view;
+	return *this;
+}
+void Cursor::newLine(bool alwaysDelimit){
+	if(indentInfo.indent.size() == 0){
+		if(alwaysDelimit){
+			*this << " ";
+		}
+	}else{
+		*this << "\n" << indentInfo.preindent;
+		for(int32_t i = 0;i < indentInfo.level;i++){
+			*this << indentInfo.indent;
+		}
+	}
+}
 
 // Copied over from print.cc.
 bool isVarName(std::string_view s){

@@ -7,6 +7,7 @@ in (a.stdenv or pkgs.clangStdenv).mkDerivation (self: {
 		root = ./.;
 		fileset = fs.unions [ ./src ./CMakeLists.txt ./tests ./codegen.cmake ];
 	};
+	outputs = [ "out" "lib" ];
 	nativeBuildInputs = with pkgs; [
 		cmake
 		nix.dev
@@ -21,7 +22,7 @@ in (a.stdenv or pkgs.clangStdenv).mkDerivation (self: {
 
 		natives = if builtins ? importNative then import (pkgs.writeTextFile {
 			name = "gpin-natives.nix";
-			text = "builtins.importNative ${self.finalPackage.out}/bin/libgpin-natives.so \"gpin_lib\"";
+			text = "builtins.importNative ${self.finalPackage.lib}/lib/libgpin-natives.so \"gpin_lib\"";
 		}).outPath else abort "gpin natives requires the --allow-unsafe-native-code-during-evaluation flag.";
 
 		demo = self.finalPackage.stdenv.mkDerivation {

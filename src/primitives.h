@@ -208,23 +208,6 @@ namespace{
 			return findArity<Fun, Args..., nix::Value*>();
 		}
 	}
-
-	inline nix::Value mkPrimOp(nix::PrimOp& v){
-		nix::Value res;
-		res.mkPrimOp(&v);
-		return res;
-	};
-
-	template<nix::PrimOpFun target,uint32_t arity>
-	inline nix::PrimOp primOpForTarget{
-		.name = "gpin_primop",
-		.arity = arity,
-		.impl = target,
-		.internal = true,
-	};
-
-	template<nix::PrimOpFun target,uint32_t arity>
-	inline nix::Value primopValue = mkPrimOp(primOpForTarget<target, arity>);
 }
 
 template<auto target,std::pair<uint32_t,bool> arityPosInfo = findArity<decltype(target)>()>
@@ -236,8 +219,20 @@ void adaptToNix(nix::EvalState& state, const nix::PosIdx pos, nix::Value** args,
 	}
 }
 
-template<auto target>
-inline nix::Value& primop = primopValue<&adaptToNix<target, findArity<decltype(target)>()>, findArity<decltype(target)>().first>;
+inline nix::Value mkValue(nix::PrimOp& op){
+	nix::Value val;
+	val.mkPrimOp(&op);
+	return val;
+}
+
+#define GPIN_PRIMOP(fname) \
+static nix::PrimOp primop_ ## fname = { \
+	.name = "gpin_primop_" #fname, \
+	.arity = findArity<decltype(fname)>().first, \
+	.impl = &adaptToNix<fname>, \
+	.internal = true, \
+}; \
+static nix::Value vop_ ## fname = mkValue(primop_ ## fname)
 
 void mkLibrary(nix::EvalState& state, Value& v);
 

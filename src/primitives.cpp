@@ -50,6 +50,8 @@ static void getErrorMessage(EvalState& state, const nix::PosIdx& pos, Value& v, 
 	}
 }
 
+GPIN_PRIMOP(getErrorMessage);
+
 static void tryEval(EvalState& state, const nix::PosIdx& pos, Value& v, Value* a){
 	if(!a->isFailed()){
 		nix::MaintainCount trylevel(state.trylevel);
@@ -60,11 +62,15 @@ static void tryEval(EvalState& state, const nix::PosIdx& pos, Value& v, Value* a
 	v.mkBool(!a->isFailed());
 }
 
+GPIN_PRIMOP(tryEval);
+
 static void getBuildLog(EvalState& state, const nix::PosIdx& pos, Value& v, Value* path){
 	nix::NixStringContext context;
 	nix::StorePath sp = state.coerceToStorePath(pos, *path, context, "while evaluating the argument to 'getBuildLog'");
 	v.mkString(nix::fetchBuildLog(state.store, sp, sp.to_string()), state.mem);
 }
+
+GPIN_PRIMOP(getBuildLog);
 
 static void getDllPath(EvalState& state, const nix::PosIdx& pos, Value& v, Value* dummy){
 	Dl_info info;
@@ -74,6 +80,8 @@ static void getDllPath(EvalState& state, const nix::PosIdx& pos, Value& v, Value
 		v.mkNull();
 	}
 }
+
+GPIN_PRIMOP(getDllPath);
 
 static void mkLibraryImpl(nix::EvalState& state, Value& v, bool isGPinUpdate){
 	nix::BindingsBuilder builder = state.buildBindings(0x10);
@@ -87,16 +95,16 @@ static void mkLibraryImpl(nix::EvalState& state, Value& v, bool isGPinUpdate){
 	ATTR("isUpdater", state.getBool(isGPinUpdate));
 
 	// Evaluates the argument. If it produces an error, returns false. Otherwise returns true. This catches most errors.
-	ATTR("tryEval", &primop<tryEval>);
+	ATTR("tryEval", &vop_tryEval);
 
 	// Returns the error message produced by the argument as a string. Returns null if the argument is not an error.
-	ATTR("getErrorMessage",&primop<getErrorMessage>);
+	ATTR("getErrorMessage",&vop_getErrorMessage);
 
 	// Returns the build log of the argument (which must be coercible to a drv path) as a string. This does NOT build it.
-	ATTR("getBuildLog",&primop<getBuildLog>);
+	ATTR("getBuildLog",&vop_getBuildLog);
 
 	// Path to the shared library which exported this. Determined lazily.
-	ATTR("path",allocValue(state,mkApp(&primop<getDllPath>, &Value::vNull)));
+	ATTR("path",allocValue(state,mkApp(&vop_getDllPath, &Value::vNull)));
 
 	v.mkAttrs(builder);
 }

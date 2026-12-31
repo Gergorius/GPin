@@ -44,8 +44,13 @@ target_sources(gpin-update
 		src/main.cpp
 )
 
+target_compile_options(gpin-update PRIVATE -flto)
+target_compile_options(gpin-natives PRIVATE -flto)
+target_link_options(gpin-update PRIVATE -flto)
+target_link_options(gpin-natives PRIVATE -flto)
+
 install(TARGETS gpin-update DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(TARGETS gpin-natives DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS gpin-natives DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 enable_testing()
 add_subdirectory(tests)

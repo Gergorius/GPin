@@ -30,13 +30,13 @@ EXPORT_PRIVATE_MEMBER(getInnerAutoArgs, &nix::MixEvalArgs::autoArgs);
 using nix::ref;
 using nix::Strings;
 
-static nix::RegisterPrimOp primop_gpin_lib(nix::PrimOp{
+static nix::PrimOp gpin_primop = nix::PrimOp{
 	.name = "gpin",
 	.arity = 0,
 	.addTrace = false,
 	.impl = &adaptToNix<mkLibrary>,
 	.internal = false,
-});
+};
 
 struct GPinCommand : virtual nix::RootArgs, virtual nix::StoreCommand, virtual nix::MixEvalArgs, virtual nix::MixCommonArgs{
 	std::shared_ptr<nix::Store> evalStore;
@@ -45,6 +45,7 @@ struct GPinCommand : virtual nix::RootArgs, virtual nix::StoreCommand, virtual n
 	std::string updaterName = "update";
 	bool helpRequested = false;
 	bool ignoreErrors = false;
+	bool explicitBuiltinsGpin = false;
 
 	GPinCommand(const std::string& programName);
 
@@ -70,6 +71,15 @@ GPinCommand::GPinCommand(const std::string& programName) : MixCommonArgs(program
 	removeFlag("argstr");
 	removeFlag("arg-from-file");
 	removeFlag("arg-from-stdin");
+	addFlag({
+		.longName = "enable-builtins-gpin",
+		.description = "Enable the gpin builtin",
+		.category = nix::miscCategory,
+		.labels = {},
+		.handler = {[&]{
+			explicitBuiltinsGpin = true;
+		}}
+	});
 	addFlag({
 		.longName = "updater-name",
 		.description = "Override the name of the updater attribute",
@@ -108,6 +118,9 @@ void GPinCommand::run(ref<nix::Store>){
 		}
 		std::cout << std::endl;
 		return;
+	}
+	if(explicitBuiltinsGpin || nix::evalSettings.enableNativeCode){
+		nix::evalSettings.extraPrimOps.push_back(gpin_primop);
 	}
 
 	EvalStateForUpdate* state = getEvalState().operator->();

@@ -23,7 +23,6 @@
 #include <nix/util/pos-table.hh>
 #include <nix/util/position.hh>
 #include <boost/dynamic_bitset.hpp>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -70,141 +69,38 @@ struct RewriteRange{
 };
 
 struct CompareRanges{
-	inline bool operator()(const RewriteRange& l, const RewriteRange& r) const{
-		if(l.end <= r.begin){
-			return l.begin < r.end;
-		}
-		if(r.end <= l.begin){
-			return l.end < r.begin;
-		}
-#ifndef NDEBUG
-		std::ostringstream lout,rout;
-		l.pos.print(lout, false);
-		r.pos.print(rout, false);
-		throw nix::Error("Overlapping rewrites: [%5%](%1% %2%) [%6%](%3% %4%)",l.begin,l.end,r.begin,r.end,lout.str(),rout.str());
-#else
-		throw nix::Error("Overlapping rewrites: (%1% %2%) (%3% %4%)",l.begin,l.end,r.begin,r.end);
-#endif
-	}
+	bool operator()(const RewriteRange& l, const RewriteRange& r) const;
 };
 
-inline std::ostream& operator<<(std::ostream& out,RewriteLink* lnk){
-	while(lnk != nullptr){
-		out << lnk->view();
-		lnk = lnk->next.get();
-	}
-	return out;
-}
+std::ostream& operator<<(std::ostream& out,RewriteLink* lnk);
 
 struct Cursor{
 	friend struct FormatState;
 	RewriteLink* targetLink;
 	IndentInfo indentInfo;
 private:
-	inline Cursor(std::unique_ptr<RewriteLink>& t){
-		t.reset(targetLink = new RewriteLink());
-	}
+	Cursor(std::unique_ptr<RewriteLink>& t);
 public:
-	inline Cursor(): targetLink(nullptr){}
-	inline Cursor(Cursor&& that){
-		targetLink = that.targetLink;
-		indentInfo = that.indentInfo;
-		that.targetLink = nullptr;
-	}
+	Cursor();
+	Cursor(Cursor&& that);
 	inline Cursor(const Cursor&) = delete;
-	inline Cursor& operator=(Cursor&& that){
-		targetLink = that.targetLink;
-		indentInfo = that.indentInfo;
-		that.targetLink = nullptr;
-		return *this;
-	}
-	inline Cursor& operator=(const Cursor&) = delete;
+	Cursor& operator=(Cursor&& that);
+	Cursor& operator=(const Cursor&);
 private:
-	inline RewriteLink& push(){
-		RewriteLink* nl = new RewriteLink();
-		nl->next = std::move(targetLink->next);
-		targetLink->next.reset(nl);
-		targetLink = nl;
-		return *nl;
-	}
+	RewriteLink& push();
 public:
 	// Tests if the text behind the cursor matches the argument. False negatives are possible because as text is inserted, preceeding text "goes out of view" and the cursor will no longer be able to read it. Text inserted by the latest insert operation will always be in view.
-	inline bool lookbehind(std::string_view content) const{
-		return targetLink->view().ends_with(content);
-	}
+	bool lookbehind(std::string_view content) const;
 	// Tests if the text in front of the cursor matches the argument. False negatives are possible because text already existing in the source or being inserted by independent cursors is "out of view" and the cursor is unable to read it.
-	inline bool lookahead(std::string_view content) const{
-		const RewriteLink* st = targetLink->next.get();
-		while(content.length() != 0){
-			if(st == nullptr){
-				return false;
-			}
-			std::string_view stv = st->view();
-			if(content.size() <= stv.size()){
-				return stv.starts_with(content);
-			}else if(!stv.starts_with(content)){
-				return false;
-			}
-			content = content.substr(stv.size());
-			st = st->next.get();
-		}
-		return true;
-	}
+	bool lookahead(std::string_view content) const;
 	inline bool isValid(){
 		return targetLink != nullptr;
 	}
 	// Split the insertion cursor into two. Everything added to the new returned cursor will precede anything subsequently added to this cursor. The lifetimes of the cursors are not interrelated.
-	inline Cursor split(){
-		Cursor temp;
-		temp.targetLink = targetLink;
-		temp.indentInfo = indentInfo;
-		push();
-		return temp;
-	}
-	inline Cursor& operator<<(string str){
-		if(str.empty()){ return *this; }
-		if(targetLink->view().empty()){
-			targetLink->data = std::move(str);
-			return *this;
-		}
-		if(std::holds_alternative<string>(targetLink->data)){
-			std::string& s = std::get<string>(targetLink->data);
-			if(s.size() + str.size() <= s.capacity()){
-				s += std::move(str);
-				return *this;
-			}
-		}
-		push().data = std::move(str);
-		return *this;
-	}
-	inline Cursor& operator<<(string_view view){
-		if(view.empty()){ return *this; }
-		if(targetLink->view().empty()){
-			targetLink->data = view;
-			return *this;
-		}
-		if(view.size() < 0x10 && std::holds_alternative<string>(targetLink->data)){
-			std::string& s = std::get<string>(targetLink->data);
-			if(s.size() + view.size() <= s.capacity()){
-				s += view;
-				return *this;
-			}
-		}
-		push().data = view;
-		return *this;
-	}
-	inline void newLine(bool alwaysDelimit = false){
-		if(indentInfo.indent.size() == 0){
-			if(alwaysDelimit){
-				*this << " ";
-			}
-		}else{
-			*this << "\n" << indentInfo.preindent;
-			for(int32_t i = 0;i < indentInfo.level;i++){
-				*this << indentInfo.indent;
-			}
-		}
-	}
+	Cursor split();
+	Cursor& operator<<(string str);
+	Cursor& operator<<(string_view view);
+	void newLine(bool alwaysDelimit = false);
 	template<size_t N>
 	inline Cursor& operator<<(const char (&str)[N]){
 		return this->operator<<(string_view(str));

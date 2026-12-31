@@ -36,7 +36,7 @@ Additionally there is support for overwriting the name of the attribute to be us
 
 # `gpin-natives`
 
-A natively generated attribute set containing various utilities including a stronger `tryEval` and the ability to retrieve (impure) error messages and build logs. Inside `gpin-update` it is available as `builtins.gpin` to **every nix file.** Otherwise, it is available as the `natives` property of the `gpin-update` derivation but it requires the `--allow-unsafe-native-code-during-evaluation` flag. No documentation yet. See `mkLibraryImpl` in [primitives.cpp](./src/primitives.cpp) for available attributes.
+A natively generated attribute set containing various utilities including a stronger `tryEval` and the ability to retrieve (impure) error messages and build logs. Inside `gpin-update` it is available as `builtins.gpin` to **every nix file** if the `--enable-builtins-gpin` flag is specified. Otherwise, it is available as the `natives` property of the `gpin-update` derivation but it requires the `--allow-unsafe-native-code-during-evaluation` flag. No documentation yet. See `mkLibraryImpl` in [primitives.cpp](./src/primitives.cpp) for available attributes.
 
 Note that the functions in this library are impure and **possibly unsafe.** The intended purpose is to allow determining the hash of a fixed output derivation that lacks the correct hash. (See [dhash.nix](./tests/input/dhash.nix)) After all it would be quite difficult to automatically rewrite FODs otherwise. But this also allows "unfixing" the FODs and extracting information from build failures.
 
