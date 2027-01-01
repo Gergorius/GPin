@@ -37,12 +37,12 @@ namespace gpin{
 using nix::EvalState;
 using nix::Value;
 
-static void getErrorMessage(EvalState& state, const nix::PosIdx& pos, Value& v, Value* err){
+static void getErrorMessage(EvalState& state, Value& v, Value* err){
 	try{
 		if(err->isFailed()){
 			std::rethrow_exception(err->failed().exRef->ex);
 		}else{
-			state.forceValue(*err, pos);
+			state.forceValue(*err, nix::noPos);
 		}
 		v.mkNull();
 	}catch(const nix::Error& e){
@@ -52,11 +52,11 @@ static void getErrorMessage(EvalState& state, const nix::PosIdx& pos, Value& v, 
 
 GPIN_PRIMOP(getErrorMessage);
 
-static void tryEval(EvalState& state, const nix::PosIdx& pos, Value& v, Value* a){
+static void tryEval(EvalState& state, Value& v, Value* a){
 	if(!a->isFailed()){
 		nix::MaintainCount trylevel(state.trylevel);
 		try{
-			state.forceValue(*a, pos);
+			state.forceValue(*a, nix::noPos);
 		}catch(const nix::Error&){}
 	}
 	v.mkBool(!a->isFailed());
@@ -64,15 +64,15 @@ static void tryEval(EvalState& state, const nix::PosIdx& pos, Value& v, Value* a
 
 GPIN_PRIMOP(tryEval);
 
-static void getBuildLog(EvalState& state, const nix::PosIdx& pos, Value& v, Value* path){
+static void getBuildLog(EvalState& state, Value& v, Value* path){
 	nix::NixStringContext context;
-	nix::StorePath sp = state.coerceToStorePath(pos, *path, context, "while evaluating the argument to 'getBuildLog'");
+	nix::StorePath sp = state.coerceToStorePath(nix::noPos, *path, context, "while evaluating the argument to 'getBuildLog'");
 	v.mkString(nix::fetchBuildLog(state.store, sp, sp.to_string()), state.mem);
 }
 
 GPIN_PRIMOP(getBuildLog);
 
-static void getDllPath(EvalState& state, const nix::PosIdx& pos, Value& v, Value* dummy){
+static void getDllPath(EvalState& state, Value& v, Value* dummy){
 	Dl_info info;
 	if(dladdr(reinterpret_cast<void*>(&gpin_lib), &info)){
 		v.mkString(info.dli_fname, state.mem);

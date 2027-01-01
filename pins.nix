@@ -1,19 +1,36 @@
 rec {
-	fetchRev = b: (builtins.fromJSON (builtins.readFile (builtins.fetchurl { url = "https://api.github.com/repos/NixOS/nixpkgs/commits/${b}"; }))).sha;
+	updateGithubRevision = data:
+		let
+			repoId = builtins.head (builtins.match "https://github\\.com/([^/]+/[^/.]+).*" data.url);
+			branch = data.ref;
+			url = "https://api.github.com/repos/${repoId}/commits/${branch}";
+		in
+		{
+			rev = (builtins.fromJSON (builtins.readFile (builtins.fetchurl { url = "https://api.github.com/repos/${repoId}/commits/${branch}"; }))).sha;
+		};
 
 	memory = {
-		nixos-unstable = "0a961f2ba865a8881a7689536f72d7a37a9b0c9b";
-		nixos-stable = "02a9f7a576edafdffba565cbfd9fabf5996e88f6";
+		nixos-unstable = {
+			url = "https://github.com/NixOS/nixpkgs";
+			rev = "11059ad89cac3bcc4be50a035eeceb52e0545eec";
+			ref = "nixos-unstable";
+			update = updateGithubRevision;
+		};
+		nixos-stable = {
+			url = "https://github.com/NixOS/nixpkgs";
+			rev = "32495c760d5d963a175b0048d9447612acc3574f";
+			ref = "nixos-26.11";
+			update = updateGithubRevision;
+		};
 	};
 
-	update.memory = {
-		nixos-unstable = fetchRev "nixos-unstable";
-		nixos-stable = fetchRev "nixos-26.11";
+	fetchRev = r: builtins.fetchGit { inherit (r) url rev; shallow = true; };
+
+	pkgs = import (fetchRev memory.nixos-unstable) {};
+	pkgs-stable = import (fetchRev memory.nixos-stable) {};
+	pkgs-dev = import (fetchRev memory.nixos-unstable) {
+		overlays = [
+			(final: prev: { nix = final.nixVersions.latest; })
+		];
 	};
-
-	importRev = r: import (builtins.fetchGit { url = "https://github.com/NixOS/nixpkgs"; rev = r; shallow = true; });
-
-	pkgs = importRev memory.nixos-unstable {};
-	pkgs-stable = importRev memory.nixos-stable {};
-	pkgs-dev = importRev memory.nixos-unstable {};
 }

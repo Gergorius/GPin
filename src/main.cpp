@@ -128,7 +128,7 @@ void GPinCommand::run(ref<nix::Store>){
 	state->ignoreErrors = ignoreErrors;
 	state->updateSymbol = state->symbols.create(updaterName);
 
-	nix::Bindings* autoArgs = getAutoArgs(*state);
+	decltype(auto) autoArgs = getAutoArgs(*state);
 	
 	if(!autoArgs->empty()){
 		nix::Value* autoArg = state->allocValue();

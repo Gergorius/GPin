@@ -26,6 +26,7 @@ target_compile_features(gpin-update PRIVATE cxx_std_26)
 target_compile_features(gpin-natives PRIVATE cxx_std_26)
 
 target_include_directories(gpin-update PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_include_directories(gpin-natives PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(gpin-update PRIVATE PkgConfig::nix-expr)
 target_link_libraries(gpin-update PRIVATE PkgConfig::nix-cmd)
 target_link_libraries(gpin-natives PRIVATE PkgConfig::nix-expr)

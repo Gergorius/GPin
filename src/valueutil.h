@@ -16,6 +16,12 @@
 #include <nix/util/pos-idx.hh>
 #include <utility>
 
+#include "meta.h"
+
+#if NIX_VERSION < 2 * 10000 + 36 * 100
+#define NO_TSYMBOL
+#endif
+
 namespace gpin{
 
 // Hash function and deep equality for nix values. Note that this disregards positions.

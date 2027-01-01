@@ -1,8 +1,11 @@
 let
 	pins = import ./pins.nix;
 in {
-	pkgs ? pins.pkgs-stable,
+	pkgs ? pins.pkgs-dev,
 }:
+let
+	build = (pkgs.callPackage ./build.nix { inherit pkgs; });
+in
 	pkgs.mkShell.override { stdenv = pkgs.clangStdenv; } {
 		packages = with pkgs; [
 			nix
@@ -10,11 +13,12 @@ in {
 			clang-tools
 			lldb
 		];
+		GPIN_NIX_VERSION = build.GPIN_NIX_VERSION;
 		buildInputs = with pkgs; [
 			llvmPackages.bintools
 		];
 		inputsFrom = [
-			(pkgs.callPackage ./build.nix { inherit pkgs; })
+			build
 		];
 		shellHook = ''
 export NIX_LDFLAGS_x86_64_unknown_linux_gnu="-L${pkgs.clangStdenv.cc.libc}/lib -rpath,${pkgs.clangStdenv.cc.libc}/lib"

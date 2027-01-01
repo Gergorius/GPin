@@ -326,7 +326,11 @@ static void formatValue(RewriteState& state, const BasicChartValueInfo* path, co
 			}
 		}break;
 
-		case nix::tString:{
+		case nix::tString:
+#ifndef NO_TSYMBOL
+		case nix::tSymbol:
+#endif
+		{
 			CS(precedence::simple);
 			if(value.context()){
 				Value temp = value;

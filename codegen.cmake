@@ -1,5 +1,6 @@
 set(GREEDY_HEADER "${CMAKE_SOURCE_DIR}/src/greedy.h")
 set(LENGTHS_FILE "${CMAKE_CURRENT_BINARY_DIR}/generated/lengths.h")
+set(META_FILE "${CMAKE_CURRENT_BINARY_DIR}/generated/meta.h")
 
 set(GREEDY_PAT [=[\(([A-Za-z0-9_]+)]=])
 
@@ -18,3 +19,15 @@ endforeach()
 file(APPEND ${LENGTHS_FILE} "#define LENGTHX(x) x\n")
 file(APPEND ${LENGTHS_FILE} "#define LENGTHY(x) LENGTHX(x)\n")
 file(APPEND ${LENGTHS_FILE} "#define LENGTH(name) LENGTHY(LENGTH_ ## name)\n")
+
+file(WRITE ${META_FILE} "// auto-generated\n")
+
+set(NIX_VERSION $ENV{GPIN_NIX_VERSION})
+
+string(REGEX REPLACE [=[^([0-9][0-9]?)\.([0-9][0-9]?)\.([0-9][0-9]?).*]=] "\\1;\\2;\\3" VER_SEQ "${NIX_VERSION}")
+
+list(GET VER_SEQ 0 MAJOR)
+list(GET VER_SEQ 1 MINOR)
+list(GET VER_SEQ 2 PATCH)
+
+file(APPEND ${META_FILE} "#define NIX_VERSION (${MAJOR} * 10000 + ${MINOR} * 100 + ${PATCH})\n")

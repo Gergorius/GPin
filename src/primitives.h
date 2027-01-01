@@ -12,6 +12,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "meta.h"
+
 using nix::Value;
 using nix::EvalState;
 
@@ -189,7 +191,7 @@ inline decltype(auto) fromValue(EvalState& s, Value* v){
 namespace{
 
 	template<uint32_t arity,typename... Args>
-	decltype(auto) invokeHelper(nix::Value** v, Args&&... args){
+	decltype(auto) invokeHelper(nix::Value*const* v, Args&&... args){
 		if constexpr(arity == 0){
 			return std::invoke(std::forward<Args>(args)...);
 		}else{
@@ -199,7 +201,11 @@ namespace{
 
 	template<typename Fun,typename... Args>
 	constexpr std::pair<uint32_t,bool> findArity(){
+#if NIX_VERSION < 2 * 10000 + 36 * 100
 		if constexpr(std::is_invocable_v<Fun, nix::EvalState&, const nix::PosIdx&, nix::Value&, Args...>){
+#else
+		if constexpr(std::is_invocable_v<Fun, nix::EvalState&, const nix::CallSite&, nix::Value&, Args...>){
+#endif
 			return {sizeof...(Args), true};
 		}else if constexpr(std::is_invocable_v<Fun, nix::EvalState&, nix::Value&, Args...>){
 			return {sizeof...(Args), false};
@@ -211,7 +217,11 @@ namespace{
 }
 
 template<auto target,std::pair<uint32_t,bool> arityPosInfo = findArity<decltype(target)>()>
+#if NIX_VERSION < (2 * 10000 + 36 * 100)
 void adaptToNix(nix::EvalState& state, const nix::PosIdx pos, nix::Value** args, nix::Value& v){
+#else
+void adaptToNix(nix::EvalState& state, nix::CallSite pos, nix::Value* const * args, nix::Value& v){
+#endif
 	if constexpr(arityPosInfo.second){
 		invokeHelper<arityPosInfo.first>(args, target, state,pos, v);
 	}else{

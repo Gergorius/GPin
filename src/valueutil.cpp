@@ -82,6 +82,9 @@ static void unusedButMustCompile(nix::Value& value){
 		case nix::tListN:
 		case nix::tString:
 		case nix::tPath:
+#ifndef NO_TSYMBOL
+		case nix::tSymbol:
+#endif
 		case nix::tNumberOfInternalTypes:
 			break;
 	}
@@ -220,6 +223,9 @@ static bool eqValues(VPtr l,VPtr r,std::conditional_t<doForce, nix::EvalState&, 
 				return CHK(->fpoint());
 			case nix::tBool: return CHK(->boolean());
 			case nix::tString:
+#ifndef NO_TSYMBOL
+			case nix::tSymbol:
+#endif
 				GUARD(l->string_view(),r->string_view());
 #ifdef EQ_CONSIDERS_STRING_CONTEXT
 				if(!stringContextEq(l, r)) return false;
@@ -478,6 +484,9 @@ std::pair<nix::Value*,bool> NixValueInternPool::recursiveIntern(nix::Value* valu
 		// Deduplicating strings with different contexts produces an observable side effect. This is either solved by not considering them equal or marking them not perfectly equal.
 
 		case nix::tString:
+#ifndef NO_TSYMBOL
+		case nix::tSymbol:
+#endif
 #ifndef EQ_CONSIDERS_STRING_CONTEXT
 #ifndef INTERN_NO_SIDE_EFFECTS
 			perfect = stringContextEq(p->value,value);

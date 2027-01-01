@@ -17,6 +17,7 @@ in (a.stdenv or pkgs.clangStdenv).mkDerivation (self: {
 		nix-expr
 		nix-cmd
 	];
+	GPIN_NIX_VERSION = pkgs.nix.version;
 	doCheck = true;
 	passthru = {
 
